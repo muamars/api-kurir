@@ -231,6 +231,7 @@ class DashboardController extends Controller
                 ->where('status', 'in_progress')->count(),
             'completed_today' => Shipment::where('assigned_driver_id', $user->id)
                 ->where('status', 'completed')
+                ->where('is_archived', false)
                 ->whereDate(DB::raw('COALESCE(completed_at, updated_at)'), $today)->count(),
             'pending_destinations' => DB::table('shipment_destinations')
                 ->join('shipments', 'shipment_destinations.shipment_id', '=', 'shipments.id')
