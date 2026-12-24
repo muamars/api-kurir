@@ -141,7 +141,7 @@ class DashboardController extends Controller
 
         $query = Shipment::query()
             ->where('status', 'completed')
-            ->whereBetween('updated_at', [$dateFrom, $dateTo]);
+            ->whereBetween(DB::raw('COALESCE(completed_at, updated_at)'), [$dateFrom, $dateTo]);
 
         if (! $user->hasAnyRole(['Admin', 'Super Admin'])) {
             if ($user->hasRole('Kurir')) {
@@ -152,9 +152,9 @@ class DashboardController extends Controller
         }
 
         $res = $query->selectRaw("
-            SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END) as today,
-            SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END) as this_week,
-            SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END) as this_month,
+            SUM(CASE WHEN COALESCE(completed_at, updated_at) >= ? THEN 1 ELSE 0 END) as today,
+            SUM(CASE WHEN COALESCE(completed_at, updated_at) >= ? THEN 1 ELSE 0 END) as this_week,
+            SUM(CASE WHEN COALESCE(completed_at, updated_at) >= ? THEN 1 ELSE 0 END) as this_month,
             COUNT(*) as in_range
         ", [$todayStr, $thisWeekStr, $thisMonthStr])->first();
 
@@ -169,7 +169,7 @@ class DashboardController extends Controller
     private function getPrivatePerformanceStats($user, Carbon $dateFrom, Carbon $dateTo): array
     {
         $query = Shipment::query()
-            ->whereBetween('updated_at', [$dateFrom, $dateTo]);
+            ->whereBetween(DB::raw('COALESCE(completed_at, created_at)'), [$dateFrom, $dateTo]);
 
         if (! $user->hasAnyRole(['Admin', 'Super Admin'])) {
             if ($user->hasRole('Kurir')) {
@@ -182,7 +182,7 @@ class DashboardController extends Controller
         $res = $query->selectRaw("
             COUNT(*) as total,
             SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
-            SUM(CASE WHEN status = 'completed' AND deadline IS NOT NULL AND updated_at <= deadline THEN 1 ELSE 0 END) as on_time
+            SUM(CASE WHEN status = 'completed' AND deadline IS NOT NULL AND COALESCE(completed_at, updated_at) <= deadline THEN 1 ELSE 0 END) as on_time
         ")->first();
 
         $total = (int) ($res->total ?? 0);
@@ -231,7 +231,7 @@ class DashboardController extends Controller
                 ->where('status', 'in_progress')->count(),
             'completed_today' => Shipment::where('assigned_driver_id', $user->id)
                 ->where('status', 'completed')
-                ->whereDate('updated_at', $today)->count(),
+                ->whereDate(DB::raw('COALESCE(completed_at, updated_at)'), $today)->count(),
             'pending_destinations' => DB::table('shipment_destinations')
                 ->join('shipments', 'shipment_destinations.shipment_id', '=', 'shipments.id')
                 ->where('shipments.assigned_driver_id', $user->id)
@@ -239,7 +239,7 @@ class DashboardController extends Controller
                 ->count(),
             'completed_in_range' => Shipment::where('assigned_driver_id', $user->id)
                 ->where('status', 'completed')
-                ->whereBetween('updated_at', [$dateFrom, $dateTo])
+                ->whereBetween(DB::raw('COALESCE(completed_at, updated_at)'), [$dateFrom, $dateTo])
                 ->count(),
         ];
     }

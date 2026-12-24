@@ -70,10 +70,13 @@ class ShipmentArchiveService
                 'archive_reason' => $reason,
             ]);
 
-            $shipment->update([
-                'is_archived' => true,
-                'archived_at' => now(),
-            ]);
+            // Update langsung via query builder agar kolom updated_at tidak ikut berubah
+            DB::table('shipments')
+                ->where('id', $shipment->id)
+                ->update([
+                    'is_archived' => true,
+                    'archived_at' => now(),
+                ]);
 
             return $history;
         });
