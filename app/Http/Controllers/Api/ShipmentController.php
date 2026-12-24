@@ -68,30 +68,36 @@ class ShipmentController extends Controller
             ? $request->get('date_by')
             : $defaultDateBy;
 
+        $effectiveCompletedExpr = 'COALESCE(completed_at, CASE WHEN is_archived = 1 THEN created_at ELSE updated_at END)';
+
         if ($request->filled('date_from')) {
             if ($dateBy === 'completed_at') {
-                $query->whereDate(DB::raw('COALESCE(completed_at, updated_at)'), '>=', $request->date_from);
+                $query->whereDate(DB::raw($effectiveCompletedExpr), '>=', $request->date_from);
             } else {
                 $query->whereDate($dateBy, '>=', $request->date_from);
             }
         }
         if ($request->filled('date_to')) {
             if ($dateBy === 'completed_at') {
-                $query->whereDate(DB::raw('COALESCE(completed_at, updated_at)'), '<=', $request->date_to);
+                $query->whereDate(DB::raw($effectiveCompletedExpr), '<=', $request->date_to);
             } else {
                 $query->whereDate($dateBy, '<=', $request->date_to);
             }
         }
 
-        // Search by shipment ID, receiver name, or delivery address
-        if ($request->has('search')) {
-            $search = $request->search;
+        // Search by shipment ID, receiver name/company, delivery address, or driver name
+        if ($request->filled('search')) {
+            $search = trim($request->search);
             $query->where(function ($q) use ($search) {
                 $q->where('shipment_id', 'LIKE', "%{$search}%")
                     ->orWhere('notes', 'LIKE', "%{$search}%")
                     ->orWhereHas('destinations', function ($destQuery) use ($search) {
                         $destQuery->where('receiver_name', 'LIKE', "%{$search}%")
+                            ->orWhere('receiver_company', 'LIKE', "%{$search}%")
                             ->orWhere('delivery_address', 'LIKE', "%{$search}%");
+                    })
+                    ->orWhereHas('driver', function ($driverQuery) use ($search) {
+                        $driverQuery->where('name', 'LIKE', "%{$search}%");
                     });
             });
         }
@@ -123,7 +129,7 @@ class ShipmentController extends Controller
         if ($sortBy === 'priority') {
             $query->orderByRaw("CASE WHEN priority = 'urgent' THEN 0 ELSE 1 END ".$sortOrder);
         } elseif ($sortBy === 'completed_at') {
-            $query->orderByRaw("COALESCE(completed_at, updated_at) ".$sortOrder);
+            $query->orderByRaw("{$effectiveCompletedExpr} ".$sortOrder);
         } else {
             $query->orderBy($sortBy, $sortOrder);
         }
