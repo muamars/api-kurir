@@ -139,9 +139,11 @@ class DashboardController extends Controller
         $thisWeekStr = now()->startOfWeek()->format('Y-m-d H:i:s');
         $thisMonthStr = now()->startOfMonth()->format('Y-m-d H:i:s');
 
+        $effectiveCompletedExpr = 'COALESCE(completed_at, CASE WHEN is_archived = 1 THEN created_at ELSE updated_at END)';
+
         $query = Shipment::query()
             ->where('status', 'completed')
-            ->whereBetween(DB::raw('COALESCE(completed_at, updated_at)'), [$dateFrom, $dateTo]);
+            ->whereBetween(DB::raw($effectiveCompletedExpr), [$dateFrom, $dateTo]);
 
         if (! $user->hasAnyRole(['Admin', 'Super Admin'])) {
             if ($user->hasRole('Kurir')) {
@@ -152,9 +154,9 @@ class DashboardController extends Controller
         }
 
         $res = $query->selectRaw("
-            SUM(CASE WHEN COALESCE(completed_at, updated_at) >= ? THEN 1 ELSE 0 END) as today,
-            SUM(CASE WHEN COALESCE(completed_at, updated_at) >= ? THEN 1 ELSE 0 END) as this_week,
-            SUM(CASE WHEN COALESCE(completed_at, updated_at) >= ? THEN 1 ELSE 0 END) as this_month,
+            SUM(CASE WHEN {$effectiveCompletedExpr} >= ? THEN 1 ELSE 0 END) as today,
+            SUM(CASE WHEN {$effectiveCompletedExpr} >= ? THEN 1 ELSE 0 END) as this_week,
+            SUM(CASE WHEN {$effectiveCompletedExpr} >= ? THEN 1 ELSE 0 END) as this_month,
             COUNT(*) as in_range
         ", [$todayStr, $thisWeekStr, $thisMonthStr])->first();
 
@@ -179,10 +181,12 @@ class DashboardController extends Controller
             }
         }
 
+        $effectiveCompletedExpr = 'COALESCE(completed_at, CASE WHEN is_archived = 1 THEN created_at ELSE updated_at END)';
+
         $res = $query->selectRaw("
             COUNT(*) as total,
             SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
-            SUM(CASE WHEN status = 'completed' AND deadline IS NOT NULL AND COALESCE(completed_at, updated_at) <= deadline THEN 1 ELSE 0 END) as on_time
+            SUM(CASE WHEN status = 'completed' AND deadline IS NOT NULL AND {$effectiveCompletedExpr} <= deadline THEN 1 ELSE 0 END) as on_time
         ")->first();
 
         $total = (int) ($res->total ?? 0);
@@ -240,7 +244,7 @@ class DashboardController extends Controller
                 ->count(),
             'completed_in_range' => Shipment::where('assigned_driver_id', $user->id)
                 ->where('status', 'completed')
-                ->whereBetween(DB::raw('COALESCE(completed_at, updated_at)'), [$dateFrom, $dateTo])
+                ->whereBetween(DB::raw('COALESCE(completed_at, CASE WHEN is_archived = 1 THEN created_at ELSE updated_at END)'), [$dateFrom, $dateTo])
                 ->count(),
         ];
     }

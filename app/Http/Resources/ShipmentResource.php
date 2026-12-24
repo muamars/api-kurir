@@ -99,6 +99,7 @@ class ShipmentResource extends JsonResource
             'proof_photo_url' => $this->proof_photo_url,
             'photos' => ShipmentPhotoResource::collection($this->whenLoaded('photos')),
             'completed_at' => $this->completed_at?->format('Y-m-d H:i:s'),
+            'is_archived' => (bool) $this->is_archived,
             'cancel_reason' => $this->cancel_reason,
             'cancelled_at' => $this->cancelled_at?->format('Y-m-d H:i:s'),
             'cancelled_by' => $this->whenLoaded('cancelledBy', fn () => [
