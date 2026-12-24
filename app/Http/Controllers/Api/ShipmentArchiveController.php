@@ -67,7 +67,7 @@ class ShipmentArchiveController extends Controller
                 'driver:id,name',
                 'division:id,name',
                 'category:id,name',
-                'tugasPengiriman:id,name',
+                'tugasPengiriman:id,tugas',
                 'vehicleType:id,name',
             ]);
 
@@ -120,7 +120,7 @@ class ShipmentArchiveController extends Controller
             'driver:id,name',
             'division:id,name',
             'category:id,name',
-            'tugasPengiriman:id,name',
+            'tugasPengiriman:id,tugas',
             'vehicleType:id,name',
         ]);
 
