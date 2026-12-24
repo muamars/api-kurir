@@ -1179,8 +1179,9 @@ class DashboardController extends Controller
 
         // Get data dengan informasi lengkap
         $shipments = $query->select([
-            'id', 'shipment_id', 'vehicle_used', 'shipping_cost', 
-            'assigned_driver_id', 'completed_at', 'completed_by', 'created_at'
+            'id', 'shipment_id', 'vehicle_used', 'shipping_cost',
+            'assigned_driver_id', 'completed_at', 'completed_by', 'created_at',
+            'updated_at', 'is_archived',
         ])
         ->with(['driver:id,name', 'completedBy:id,name'])
         ->get();
@@ -1258,26 +1259,28 @@ class DashboardController extends Controller
 
     private function applyDateFilterForReport($query, $request): void
     {
+        $effectiveCompletedExpr = 'COALESCE(completed_at, CASE WHEN is_archived = 1 THEN created_at ELSE updated_at END)';
+
         if ($request->date_from && $request->date_to) {
             $from = \Carbon\Carbon::parse($request->date_from)->startOfDay();
             $to   = \Carbon\Carbon::parse($request->date_to)->endOfDay();
-            $query->whereBetween('completed_at', [$from, $to]);
+            $query->whereBetween(DB::raw($effectiveCompletedExpr), [$from, $to]);
         } elseif ($request->period) {
             switch ($request->period) {
                 case 'today':
-                    $query->whereDate('completed_at', now()->format('Y-m-d'));
+                    $query->whereDate(DB::raw($effectiveCompletedExpr), now()->format('Y-m-d'));
                     break;
                 case 'week':
-                    $query->whereBetween('completed_at', [now()->startOfWeek(), now()->endOfWeek()]);
+                    $query->whereBetween(DB::raw($effectiveCompletedExpr), [now()->startOfWeek(), now()->endOfWeek()]);
                     break;
                 case 'month':
-                    $query->whereBetween('completed_at', [now()->startOfMonth(), now()->endOfMonth()]);
+                    $query->whereBetween(DB::raw($effectiveCompletedExpr), [now()->startOfMonth(), now()->endOfMonth()]);
                     break;
                 case 'quarter':
-                    $query->whereBetween('completed_at', [now()->startOfQuarter(), now()->endOfQuarter()]);
+                    $query->whereBetween(DB::raw($effectiveCompletedExpr), [now()->startOfQuarter(), now()->endOfQuarter()]);
                     break;
                 case 'year':
-                    $query->whereBetween('completed_at', [now()->startOfYear(), now()->endOfYear()]);
+                    $query->whereBetween(DB::raw($effectiveCompletedExpr), [now()->startOfYear(), now()->endOfYear()]);
                     break;
             }
         }
@@ -1338,15 +1341,18 @@ class DashboardController extends Controller
                 $labelFormat = 'd M Y';
         }
 
+        $resolveDate = static function ($item) use ($format): string {
+            $ts = $item->completed_at
+                ?? ($item->is_archived ? $item->created_at : $item->updated_at)
+                ?? $item->created_at;
+            return Carbon::parse($ts)->format($format);
+        };
+
         // Group internal services
-        $internalGrouped = $internalServices->groupBy(function ($item) use ($format) {
-            return Carbon::parse($item->completed_at)->format($format);
-        });
+        $internalGrouped = $internalServices->groupBy($resolveDate);
 
         // Group online services
-        $onlineGrouped = $onlineServices->groupBy(function ($item) use ($format) {
-            return Carbon::parse($item->completed_at)->format($format);
-        });
+        $onlineGrouped = $onlineServices->groupBy($resolveDate);
 
         // Combine periods
         $allPeriods = collect($internalGrouped->keys())
@@ -1360,9 +1366,16 @@ class DashboardController extends Controller
             $internalCost = $internalGrouped->get($period, collect())->sum('shipping_cost') ?? 0;
             $onlineCost = $onlineGrouped->get($period, collect())->sum('shipping_cost') ?? 0;
 
+            $periodLabel = match ($groupBy) {
+                'month' => Carbon::createFromFormat('Y-m-d', $period . '-01')->locale('id')->translatedFormat('M Y'),
+                'year'  => $period,
+                'week'  => 'Minggu ' . $period,
+                default => Carbon::createFromFormat($format, $period)->locale('id')->translatedFormat($labelFormat),
+            };
+
             $breakdown[] = [
                 'period' => $period,
-                'period_label' => Carbon::createFromFormat($format, $period)->format($labelFormat),
+                'period_label' => $periodLabel,
                 'internal_courier' => [
                     'count' => $internalCount,
                     'cost' => $internalCost,
@@ -1444,11 +1457,14 @@ class DashboardController extends Controller
                         'total_cost' => $totalCost,
                         'average_cost' => $count > 0 ? round($totalCost / $count, 2) : 0,
                         'shipments' => $group->map(function ($shipment) {
+                            $effectiveTs = $shipment->completed_at
+                                ?? ($shipment->is_archived ? $shipment->created_at : $shipment->updated_at)
+                                ?? $shipment->created_at;
                             return [
                                 'shipment_id' => $shipment->shipment_id,
                                 'cost' => $shipment->shipping_cost ?? 0,
                                 'driver' => $shipment->driver?->name ?? 'Unknown Driver',
-                                'completed_at' => $shipment->completed_at?->format('Y-m-d H:i:s'),
+                                'completed_at' => $effectiveTs ? Carbon::parse($effectiveTs)->format('Y-m-d H:i:s') : null,
                                 'completed_by' => $shipment->completedBy?->name ?? 'Unknown Admin',
                             ];
                         })->toArray(),
@@ -1471,11 +1487,14 @@ class DashboardController extends Controller
                         'total_cost' => $totalCost,
                         'average_cost' => $count > 0 ? round($totalCost / $count, 2) : 0,
                         'shipments' => $group->map(function ($shipment) {
+                            $effectiveTs = $shipment->completed_at
+                                ?? ($shipment->is_archived ? $shipment->created_at : $shipment->updated_at)
+                                ?? $shipment->created_at;
                             return [
                                 'shipment_id' => $shipment->shipment_id,
                                 'cost' => $shipment->shipping_cost ?? 0,
                                 'vehicle_used' => $shipment->vehicle_used,
-                                'completed_at' => $shipment->completed_at?->format('Y-m-d H:i:s'),
+                                'completed_at' => $effectiveTs ? Carbon::parse($effectiveTs)->format('Y-m-d H:i:s') : null,
                                 'completed_by' => $shipment->completedBy?->name ?? 'Unknown Admin',
                             ];
                         })->toArray(),

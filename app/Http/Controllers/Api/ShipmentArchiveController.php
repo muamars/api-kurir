@@ -16,12 +16,11 @@ class ShipmentArchiveController extends Controller
     public function summary(): JsonResponse
     {
         $byYear = DB::table('shipment_history')
-            ->selectRaw('YEAR(created_at) as year')
+            ->selectRaw('COALESCE(YEAR(created_at), YEAR(archived_at)) as year')
             ->selectRaw('COUNT(*) as total')
             ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed")
             ->selectRaw("SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as cancelled")
-            ->whereNotNull('created_at')
-            ->groupByRaw('YEAR(created_at)')
+            ->groupByRaw('COALESCE(YEAR(created_at), YEAR(archived_at))')
             ->orderByDesc('year')
             ->get()
             ->map(fn ($row) => [
@@ -63,7 +62,8 @@ class ShipmentArchiveController extends Controller
 
         $query = ShipmentHistory::query()
             ->with([
-                'creator:id,name',
+                'creator:id,name,division_id',
+                'creator.division:id,name',
                 'driver:id,name',
                 'division:id,name',
                 'category:id,name',
@@ -86,7 +86,9 @@ class ShipmentArchiveController extends Controller
                     ->orWhere('surat_pengantar_kerja', 'LIKE', $like)
                     ->orWhere('notes', 'LIKE', $like)
                     ->orWhere('destinations_snapshot', 'LIKE', $like)
-                    ->orWhere('items_snapshot', 'LIKE', $like);
+                    ->orWhere('items_snapshot', 'LIKE', $like)
+                    ->orWhereHas('driver', fn ($dq) => $dq->where('name', 'LIKE', $like))
+                    ->orWhereHas('creator', fn ($cq) => $cq->where('name', 'LIKE', $like));
             });
         }
 
@@ -115,7 +117,8 @@ class ShipmentArchiveController extends Controller
     public function show(ShipmentHistory $shipmentHistory): JsonResponse
     {
         $shipmentHistory->load([
-            'creator:id,name,email',
+            'creator:id,name,email,division_id',
+            'creator.division:id,name',
             'approver:id,name',
             'driver:id,name',
             'division:id,name',
