@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ShipmentHistory extends Model
 {
@@ -72,6 +73,44 @@ class ShipmentHistory extends Model
 
     public function scopeByYear($query, int $year)
     {
-        return $query->whereYear('archived_at', $year);
+        return $query->where(function ($q) use ($year) {
+            $q->where('shipment_id', 'LIKE', "SPJ-{$year}%")
+                ->orWhereYear('created_at', $year);
+        });
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_driver_id');
+    }
+
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(Division::class, 'division_id');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(ShipmentCategory::class, 'category_id');
+    }
+
+    public function tugasPengiriman(): BelongsTo
+    {
+        return $this->belongsTo(TugasPengiriman::class, 'tugas_pengiriman_id');
+    }
+
+    public function vehicleType(): BelongsTo
+    {
+        return $this->belongsTo(VehicleType::class, 'vehicle_type_id');
     }
 }
