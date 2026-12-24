@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\DivisionController;
 use App\Http\Controllers\Api\GeocodingController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PermissionController;
+use App\Http\Controllers\Api\ShipmentArchiveController;
 use App\Http\Controllers\Api\ShipmentController;
 use App\Http\Controllers\Api\ShipmentPhotoController;
 use App\Http\Controllers\Api\ShipmentProgressController;
@@ -246,6 +247,13 @@ Route::middleware(['auth:sanctum'])->group(function () {
             Route::post('/divisions', [DivisionController::class, 'store']);
             Route::put('/divisions/{division}', [DivisionController::class, 'update']);
             Route::delete('/divisions/{division}', [DivisionController::class, 'destroy']);
+        });
+
+        // Shipment Archives (Super Admin only)
+        Route::middleware('role:Super Admin')->prefix('archives')->group(function () {
+            Route::get('/summary', [ShipmentArchiveController::class, 'summary']);
+            Route::get('/', [ShipmentArchiveController::class, 'index']);
+            Route::get('/{shipmentHistory}', [ShipmentArchiveController::class, 'show']);
         });
     });
 });
